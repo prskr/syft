@@ -31,9 +31,8 @@ type Vcpkg struct {
 	BuiltinBaseline string `json:"builtin-baseline,omitempty"`
 	DefaultFeatures []any  `json:"default-features,omitempty"`
 	// string or []VcpkgDependency
-	Dependencies []any `json:"dependencies,omitempty"`
-	// string or []string
-	Description   any                          `json:"description,omitempty"`
+	Dependencies  []any                        `json:"dependencies,omitempty"`
+	Description   description                  `json:"description,omitempty"`
 	Documentation string                       `json:"documentation,omitempty"`
 	Features      map[string]vcpkgFeatureEntry `json:"features,omitempty"`
 	Homepage      string                       `json:"homepage,omitempty"`
@@ -56,7 +55,7 @@ type Vcpkg struct {
 // Confusingly not the same as Feature Object
 // see https://learn.microsoft.com/en-us/vcpkg/reference/vcpkg-json#feature vs https://learn.microsoft.com/en-us/vcpkg/reference/vcpkg-json#feature-object
 type vcpkgFeatureEntry struct {
-	Description string `json:"description"`
+	Description description `json:"description"`
 	// string or []VcpkgDependency
 	Dependencies []any `json:"dependencies,omitempty"`
 	// "Platform expression"
@@ -662,18 +661,6 @@ func getFsManifest(path, name, ver string) (*Vcpkg, error) {
 }
 
 func (v *Vcpkg) BuildManifest(reg *pkg.VcpkgRegistryEntry, triplet string) *pkg.VcpkgManifest {
-	var desc []string
-	switch d := v.Description.(type) {
-	case string:
-		desc = append(desc, d)
-	case []any:
-		// json decodes a description array into []any, not []string
-		for _, item := range d {
-			if s, ok := item.(string); ok {
-				desc = append(desc, s)
-			}
-		}
-	}
 	// give each manifest its own registry copy: the resolver hands out a shared *VcpkgRegistryEntry
 	// (e.g. cfg.DefaultRegistry) to every package, and a shared pointer means one package's metadata
 	// can alias another's
@@ -683,7 +670,7 @@ func (v *Vcpkg) BuildManifest(reg *pkg.VcpkgRegistryEntry, triplet string) *pkg.
 		regCopy = &r
 	}
 	return &pkg.VcpkgManifest{
-		Description:   desc,
+		Description:   v.Description,
 		Documentation: v.Documentation,
 		FullVersion:   v.GetFullVersion(),
 		Version:       v.GetPopulatedVersion(),

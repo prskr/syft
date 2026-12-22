@@ -256,15 +256,7 @@ func (r *Resolver) FindManifests(dependency any, df bool, builtinBaseline string
 	}
 	child := &ResolvedManifest{Vcpkg: vcpkg, Registry: reg}
 	// need to add dependency to map, even if it doesn't find its manifest, to avoid infinite loops caused by circular depenencies
-	switch reg.Kind {
-	case pkg.Git:
-		r.resolved[ID{reg.Repository, reg.Baseline, name, fullVersion}] = child
-	case pkg.Builtin:
-		vcpkgRoot := os.Getenv("VCPKG_ROOT")
-		r.resolved[ID{vcpkgRoot, reg.Baseline, name, fullVersion}] = child
-	case pkg.FileSystem:
-		r.resolved[ID{reg.Path, reg.Baseline, name, fullVersion}] = child
-	}
+	r.resolved[ID{registryLocation(reg), reg.Baseline, name, fullVersion}] = child
 	vcpkg.appendFtrDepsToDeps(defaultFeatures, features)
 
 	manNodes := []ManifestNode{}
@@ -274,7 +266,7 @@ func (r *Resolver) FindManifests(dependency any, df bool, builtinBaseline string
 	})
 	if len(vcpkg.Dependencies) != 0 {
 		for _, dep := range vcpkg.Dependencies {
-			resolvedManifest, ok := r.depResolved(dep, builtinBaseline)
+			resolvedManifest, ok := r.depResolved(dep, builtinBaseline, overrides)
 			if ok {
 				// this is to catch duplicates
 				manNodes = append(manNodes, ManifestNode{
@@ -397,7 +389,7 @@ func (r *Resolver) depRegistry(name string, builtinBaseline string) *pkg.VcpkgRe
 }
 
 // checks if dependency has been retrieved already this run. Without this check, there were infinite loops from circular dependencies
-func (r *Resolver) depResolved(dep any, builtinBaseline string) (*ResolvedManifest, bool) {
+func (r *Resolver) depResolved(dep any, builtinBaseline string, overrides []vcpkgOverrideEntry) (*ResolvedManifest, bool) {
 	var name string
 	var version string
 	switch d := dep.(type) {
@@ -411,18 +403,25 @@ func (r *Resolver) depResolved(dep any, builtinBaseline string) (*ResolvedManife
 			version = v
 		}
 	}
+	// FindManifests stores overridden dependencies under the overridden version
+	if over, ok := depVerOverriden(name, overrides); ok {
+		version = over.Version
+	}
 	reg := r.depRegistry(name, builtinBaseline)
-	var location string
+	resolved, ok := r.resolved[ID{registryLocation(reg), reg.Baseline, name, version}]
+	return resolved, ok
+}
+
+// registryLocation is the cache-key location for a registry; FindManifests (store) and depResolved (lookup) must agree on it
+func registryLocation(reg *pkg.VcpkgRegistryEntry) string {
 	switch {
 	case reg.Repository != "":
-		location = reg.Repository
+		return reg.Repository
 	case reg.Path != "":
-		location = reg.Path
+		return reg.Path
 	default:
-		location = vcpkgRepo
+		return vcpkgRepo
 	}
-	resolved, ok := r.resolved[ID{location, reg.Baseline, name, version}]
-	return resolved, ok
 }
 
 func isDefaultFeature(name string, defaultFeatures []any) bool {

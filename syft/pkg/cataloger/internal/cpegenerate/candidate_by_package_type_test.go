@@ -252,3 +252,8 @@ func Test_defaultCandidateAdditions_conan_expat(t *testing.T) {
 	products := findAdditionalProducts(defaultCandidateAdditions, pkg.ConanPkg, "expat")
 	assert.Contains(t, products, "libexpat")
 }
+
+func Test_defaultCandidateAdditions_vcpkg(t *testing.T) {
+	assert.Contains(t, findAdditionalVendors(defaultCandidateAdditions, pkg.VcpkgPkg, "botan", ""), "botan_project")
+	assert.Contains(t, findAdditionalVendors(defaultCandidateAdditions, pkg.VcpkgPkg, "poco", ""), "pocoproject")
+}
